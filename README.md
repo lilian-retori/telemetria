@@ -1,11 +1,11 @@
-# 🚌 Telemetria de Ônibus: Diagnóstico Geoespacial de Lentidão e Previsão de Atrasos ($p90$)
+# 🚌 Telemetria de Ônibus: Diagnóstico Geoespacial de Lentidão e Previsão de Atrasos 
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![GeoPandas & GIS](https://img.shields.io/badge/GIS-GeoPandas%20%7C%20Leaflet-green.svg)](#4-tecnologias-espaciais-e-escala-geográfica)
 [![Scikit-Learn](https://img.shields.io/badge/ML-Quantile%20GBM-orange.svg)](#3-arquitetura-do-pipeline-e-metodologia)
 [![Code Style: Black & Ruff](https://img.shields.io/badge/Code%20Quality-Ruff%20%7C%20Black%20%7C%20Pytest-lightgrey.svg)](#7-instalação-execução-e-qualidade-de-código)
 
-> **Pipeline geoespacial e preditivo auditável** para transformar registros brutos de telemetria GNSS/AVL do transporte coletivo de Curitiba (URBS) em indicadores espaciais de lentidão, mapas interativos contextualizados e estimativas de risco de atraso extremo ($p90$).
+> **Pipeline geoespacial e preditivo auditável** para transformar registros brutos de telemetria GNSS/AVL do transporte coletivo de Curitiba (URBS) em indicadores espaciais de lentidão, mapas interativos contextualizados e estimativas de risco de atraso extremo.
 
 ---
 
@@ -221,3 +221,12 @@ black --check src tests
 * **Borges, J. C. N.; Lüders, R.; Silva, T.; Munaretto, A. (2023).** *Algoritmo para Detecção de Itinerários do Transporte Público Usando Dados de GPS dos Ônibus.* Anais do VII Workshop de Computação Urbana (CoUrb), SBC. DOI: `10.5753/courb.2023.739`.
 * **Taparia, A. (2020).** *Bus Journey and Arrival Time Prediction based on Archived AVL/GPS data using Machine Learning.* MSc Thesis, University of Dublin, Trinity College.
 * **Lin, W.-H.; Zeng, J.** *Real Time Bus Arrival Time Prediction with GPS Data.* Virginia Polytechnic Institute and State University (Center for Transportation Research).
+
+---
+
+## 10. Licença
+
+Este projeto é distribuído sob a **Licença MIT** — consulte o arquivo [LICENSE](LICENSE) para mais detalhes.
+
+* **Código-fonte e documentação:** Uso livre para fins acadêmicos, pesquisa e gestão pública, mediante atribuição de autoria.
+* **Dados de telemetria e malha viária:** Oriundos de bases públicas de mobilidade urbana de Curitiba (URBS), sujeitos aos termos de uso da fonte original.
