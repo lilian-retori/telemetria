@@ -1,0 +1,68 @@
+{
+  "2017": {
+    "periodo": "mar/2017",
+    "dias_analisados": 22,
+    "linhas": 45,
+    "pontos": 43,
+    "obs_total": 105943,
+    "dias_uteis": {
+      "obs": 80265,
+      "mediana_min": 0.0,
+      "p90_min": 5.0,
+      "p95_min": 8.5
+    },
+    "sabado": {
+      "obs": 15562,
+      "p90_min": 5.0
+    },
+    "domingo": {
+      "obs": 10116,
+      "p90_min": 4.0
+    },
+    "cobertura_obs_pct_media": 50.4
+  },
+  "2023": {
+    "periodo": "ago/2023",
+    "dias_analisados": 28,
+    "linhas": 45,
+    "pontos": 42,
+    "obs_total": 130211,
+    "dias_uteis": {
+      "obs": 110333,
+      "mediana_min": 0.0,
+      "p90_min": 4.5,
+      "p95_min": 7.5
+    },
+    "sabado": {
+      "obs": 12114,
+      "p90_min": 4.5
+    },
+    "domingo": {
+      "obs": 7764,
+      "p90_min": 4.0
+    },
+    "cobertura_obs_pct_media": 78.4
+  },
+  "2026": {
+    "periodo": "set/2026",
+    "dias_analisados": 29,
+    "linhas": 45,
+    "pontos": 42,
+    "obs_total": 136779,
+    "dias_uteis": {
+      "obs": 113490,
+      "mediana_min": 0.0,
+      "p90_min": 6.0,
+      "p95_min": 9.0
+    },
+    "sabado": {
+      "obs": 12739,
+      "p90_min": 5.5
+    },
+    "domingo": {
+      "obs": 10550,
+      "p90_min": 6.0
+    },
+    "cobertura_obs_pct_media": 76.0
+  }
+}

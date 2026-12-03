@@ -44,10 +44,9 @@ def localizar(nome, padroes):
     raise FileNotFoundError(f'{nome}: nada encontrado em {padroes}')
 
 t0 = time.time()
-f17 = localizar('2017', ['outputs/atrasos_por_ponto_2017.csv', 'outputs/atrasos_v2_2017/atrasos_por_ponto.csv'])
-f23 = localizar('2023', ['outputs/atrasos_2023_base_explicita_v1/atrasos_por_ponto.csv',
-                         'outputs/atrasos_por_ponto_2023_be.csv'])
-f26 = localizar('2026', ['outputs/atrasos_por_ponto_2026.csv', 'outputs/atrasos_v2_2026/atrasos_por_ponto.csv'])
+f17 = localizar('2017', ['outputs/atrasos_v42_2017/atrasos_por_ponto.csv'])
+f23 = localizar('2023', ['outputs/atrasos_v42_2023/atrasos_por_ponto.csv'])
+f26 = localizar('2026', ['outputs/atrasos_v42_2026/atrasos_por_ponto.csv'])
 
 a17 = pd.read_csv(f17); a17 = a17[~a17.data.isin(DIAS_FRACOS_17)]
 a23 = pd.read_csv(f23)
@@ -238,9 +237,10 @@ axes[1].grid(axis='y', alpha=0.25)
 plt.tight_layout(); plt.savefig(_saida() / 'fig_calibracao.png', dpi=200, bbox_inches='tight'); plt.show()
 print(cal.to_string(index=False))
 
-# %% CÉLULA 5 — tradução para o gestor (previsto x observado em 2026)
+# %% CÉLULA 5 — tradução para o gestor (com classificação de confiabilidade)
 from pathlib import Path
 import pandas as pd
+
 
 def _saida():
     try:
@@ -252,16 +252,160 @@ def _saida():
             return p / 'outputs' / 'modelo_gbm'
     raise FileNotFoundError('Rode primeiro a CELULA 1 (treino).')
 
+
 SAIDA = _saida()
 p = pd.read_csv(SAIDA / 'predicoes_2026.csv')
 u = p[p.DIA == 1]
 q90 = lambda s: s.quantile(0.9)
-pico = u[u.faixa == '17-19h'].groupby(['COD', 'PONTO']).agg(p90_prev_pico=('p90_gbm', 'mean'), p90_obs_pico=('atraso_min', q90))
-entre = u[u.faixa == '10-16h'].groupby(['COD', 'PONTO']).agg(p90_prev_entre=('p90_gbm', 'mean'), p90_obs_entre=('atraso_min', q90))
-tab = pd.concat([pico, entre], axis=1).dropna().round(0).sort_values('p90_obs_pico', ascending=False).reset_index()
+N_MIN = 15
+
+
+def classificar(grupo):
+    med = grupo.atraso_min.median()
+    pct_adiant = (grupo.atraso_min < -10).mean() * 100
+    p90 = grupo.atraso_min.quantile(0.9)
+    if pct_adiant > 30:
+        return 'referencia deslocada (revisar)'
+    if p90 >= 25:
+        return 'gargalo forte (baixa frequencia?)'
+    return 'normal'
+
+
+pico = u[u.faixa == '17-19h'].groupby(['COD', 'PONTO']).agg(
+    p90_prev_pico=('p90_gbm', 'mean'),
+    p90_obs_pico=('atraso_min', q90),
+    n_pico=('atraso_min', 'size'))
+entre = u[u.faixa == '10-16h'].groupby(['COD', 'PONTO']).agg(
+    p90_prev_entre=('p90_gbm', 'mean'),
+    p90_obs_entre=('atraso_min', q90),
+    n_entre=('atraso_min', 'size'))
+
+tab = pd.concat([pico, entre], axis=1).dropna()
+tab = tab[(tab.n_pico >= N_MIN) & (tab.n_entre >= N_MIN)].round(0).reset_index()
+
+# classificacao usa o pico (onde aparecem os extremos)
+cls = u[u.faixa == '17-19h'].groupby(['COD', 'PONTO']).apply(classificar).rename('avaliacao')
+tab = tab.merge(cls, on=['COD', 'PONTO'], how='left')
+tab = tab.sort_values('p90_obs_pico', ascending=False)
+
 tab.to_csv(SAIDA / 'tabela_gestor.csv', index=False)
 print(tab.head(15).to_string(index=False))
-r = tab.iloc[0]
-print(f"\nLeitura para o gestor: na linha {r.COD}, ponto {r.PONTO}, dia util, pico da tarde (17-19h): "
-      f"observado em 2026, 9 de cada 10 passagens tiveram atraso de ate {int(r.p90_obs_pico)} min "
-      f"(o modelo previa em media {int(r.p90_prev_pico)} min).")
+print(f"\navaliacao dos pontos: {tab.avaliacao.value_counts().to_dict()}")
+
+confiaveis = tab[tab.avaliacao == 'normal']
+if len(confiaveis):
+    r = confiaveis.iloc[0]
+    print(f"\nMaior gargalo CONFIAVEL: linha {r.COD}, ponto {r.PONTO}, pico 17-19h, "
+          f"base {int(r.n_pico)} passagens: 9 em 10 passagens ate {int(r.p90_obs_pico)} min "
+          f"(modelo previa {int(r.p90_prev_pico)} min).")
+suspeitos = tab[tab.avaliacao != 'normal']
+if len(suspeitos):
+    print(f"\n{len(suspeitos)} ponto(s) com pareamento suspeito (nao publicar como gargalo):")
+    print(suspeitos[['COD', 'PONTO', 'p90_obs_pico', 'avaliacao']].to_string(index=False))
+# %% CÉLULA 6 — duração dos episódios nos piores pontos
+from pathlib import Path
+import pandas as pd
+
+def _raiz():
+    try:
+        base = Path(__file__).resolve().parent
+    except NameError:
+        base = Path.cwd()
+    for p in [base, *base.parents][:6]:
+        if (p / 'outputs' / 'atrasos_v42_2026').is_dir():
+            return p
+    raise FileNotFoundError('pasta outputs/atrasos_v42_2026 nao encontrada')
+
+d = pd.read_csv(_raiz() / 'outputs' / 'atrasos_v42_2026' / 'atrasos_por_ponto.csv')
+alvo = d[(d.COD == 825) & (d.PONTO.str.contains('MARQUETO', na=False))]
+print("atrasos no ponto 825 (pico 17-19h):")
+print(alvo[alvo.previsto.str[:2].astype(int).between(17, 19)]
+      [['previsto', 'real', 'atraso_min', 'passagens_obs_raio', 'episodio_longo_usado']]
+      .head(20).to_string(index=False))
+print("\ndistribuicao de atraso_min nesse ponto:", alvo.atraso_min.describe().round(1).to_dict())
+
+
+# %% CÉLULA 7 — quais pontos parecem terminais (atraso sistematico alto + simetrico)
+import pandas as pd
+
+d = pd.read_csv(_raiz() / 'outputs' / 'atrasos_v42_2026' / 'atrasos_por_ponto.csv')
+u = d[d.DIA == 1]
+
+# terminal: |mediana do atraso| alta (deslocamento sistematico) E muitos negativos grandes
+g = u.groupby(['COD', 'PONTO']).agg(
+    n=('atraso_min', 'size'),
+    mediana=('atraso_min', 'median'),
+    p90=('atraso_min', lambda s: s.quantile(0.9)),
+    p10=('atraso_min', lambda s: s.quantile(0.1)),
+    pct_adiantado=('atraso_min', lambda s: (s < -10).mean() * 100))
+g = g[g.n >= 30]
+g['suspeita_terminal'] = (g.mediana.abs() > 12) & (g.pct_adiantado > 20)
+g = g.round(1).sort_values('p90', ascending=False)
+print("pontos com |mediana|>12 e >20% adiantados (provaveis terminais):")
+print(g[g.suspeita_terminal].head(20).to_string())
+print(f"\ntotal de pontos analisados: {len(g)} | provaveis terminais: {g.suspeita_terminal.sum()}")
+print(f"p90 global COM esses pontos: {u.atraso_min.quantile(0.9):.1f}")
+print(f"p90 global SEM esses pontos: {u[~u.set_index(['COD','PONTO']).index.isin(g[g.suspeita_terminal].index)].atraso_min.quantile(0.9):.1f}")
+
+# %% CÉLULA 8 — investigar GPS bruto nos pontos suspeitos (825, 865)
+from pathlib import Path
+import pandas as pd
+import numpy as np
+
+
+def _raiz():
+    try:
+        base = Path(__file__).resolve().parent
+    except NameError:
+        base = Path.cwd()
+    for p in [base, *base.parents][:6]:
+        if (p / 'outputs' / 'atrasos_v42_2026').is_dir():
+            return p
+    raise FileNotFoundError('raiz nao encontrada')
+
+
+RAIZ = _raiz()
+
+# coordenadas dos pontos (pega do proprio arquivo de atrasos)
+d = pd.read_csv(RAIZ / 'outputs' / 'atrasos_v42_2026' / 'atrasos_por_ponto.csv')
+alvos = {825: 'MARQUETO', 865: 'GORSKI'}
+coords = {}
+for cod, nome in alvos.items():
+    sub = d[(d.COD == cod) & (d.PONTO.str.contains(nome, na=False))]
+    if len(sub):
+        coords[cod] = (sub.iloc[0].PONTO, sub.iloc[0].lat, sub.iloc[0].lon)
+print("pontos localizados:", {k: v[0] for k, v in coords.items()})
+
+
+def hav_m(lat1, lon1, lat2, lon2):
+    lat1, lat2 = np.radians(lat1), np.radians(lat2)
+    dlon = np.radians(lon2 - lon1)
+    a = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+    return 2 * 6371000 * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
+
+
+# pega um dia util com dados, pico da tarde, e ve o que os onibus fazem no raio do ponto
+dia = '2026-09-15'
+for cod, (nome, plat, plon) in coords.items():
+    traj = RAIZ / 'outputs' / 'trajetorias_v2' / f'trajetoria_l{cod}_{dia}.csv'
+    if not traj.exists():
+        print(f"\nlinha {cod}: trajetoria {traj.name} nao encontrada")
+        continue
+    t = pd.read_csv(traj, parse_dates=['datahora'])
+    t['min_dia'] = t.datahora.dt.hour * 60 + t.datahora.dt.minute
+    pico = t[(t.min_dia >= 17 * 60) & (t.min_dia <= 19 * 60 + 59)]
+    dist = hav_m(plat, plon, pico.lat.to_numpy(), pico.lon.to_numpy())
+    perto = pico[dist <= 200].copy()
+    print(f"\n=== linha {cod} {nome} em {dia} 17-19h: {len(perto)} registros no raio ===")
+    if len(perto):
+        # episodios por veiculo
+        perto = perto.sort_values(['veiculo', 'min_dia'])
+        for veic, g in perto.groupby('veiculo'):
+            mins = g.min_dia.to_numpy()
+            quebras = np.where(np.diff(mins) > 5)[0] + 1
+            for ep in np.split(mins, quebras):
+                dur = ep[-1] - ep[0] + 1
+                h = lambda m: f"{int(m//60):02d}:{int(m%60):02d}"
+                print(f"  veiculo {veic}: {h(ep[0])}-{h(ep[-1])} ({dur} min, {len(ep)} reg)")
+
+# %%
