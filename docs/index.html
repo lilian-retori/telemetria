@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="scroll-smooth">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>O Relógio da Cidade — Telemetria dos Ônibus de Curitiba</title>
+<meta name="description" content="Máquina de dados que mede onde e quando o transporte coletivo de Curitiba atrasa, comparando 2017, 2023 e 2026." />
+<meta property="og:title" content="O Relógio da Cidade — Telemetria de Curitiba" />
+<meta property="og:description" content="Telemetria GPS, pareamento ótimo e previsão de atrasos na rede de ônibus de Curitiba." />
+<meta property="og:type" content="website" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+<style>
+:root{
+  --brass:#B5A642; --mahogany:#5C0000; --sepia:#704214; --parchment:#F5DEB3;
+  --copper:#B87333; --teal:#008080; --orange:#D46A00; --ivory:#FFFFF0;
+  --gear-dur:20s;
+}
+html{ background:#2a1d10; }
+body{
+  font-family:'IM Fell English', serif;
+  background-color:var(--parchment);
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(184,115,51,.10), transparent 40%),
+    radial-gradient(circle at 85% 80%, rgba(92,0,0,.08), transparent 40%),
+    repeating-linear-gradient(0deg, rgba(112,66,20,.03) 0 2px, transparent 2px 4px);
+  color:var(--mahogany);
+}
+.mono{ font-family:'JetBrains Mono', monospace; }
+.plaque{
+  background:linear-gradient(160deg,#f7e7c3,#efdcb0);
+  border:3px solid var(--brass);
+  box-shadow:0 0 0 1px var(--sepia), 0 10px 25px -8px rgba(42,29,16,.5), inset 0 0 30px rgba(184,115,51,.15);
+  border-radius:.5rem;
+}
+.rivet{ position:relative; }
+.rivet::before,.rivet::after{
+  content:""; position:absolute; width:10px; height:10px; border-radius:50%;
+  background:radial-gradient(circle at 30% 30%, #e8d9a8, var(--copper) 60%, var(--sepia));
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.4);
+}
+.rivet::before{ top:8px; left:8px; } .rivet::after{ top:8px; right:8px; }
+.rivet-b::before,.rivet-b::after{ top:auto; bottom:8px; }
+.heading-press{ text-shadow:1px 1px 0 var(--ivory), 2px 2px 0 rgba(112,66,20,.25); letter-spacing:-.01em; }
+.brass-rule{ height:3px; background:linear-gradient(90deg,transparent,var(--brass),var(--copper),var(--brass),transparent); border-radius:2px; }
+.btn-forge{
+  background:linear-gradient(180deg,var(--copper),var(--sepia));
+  color:var(--ivory); border:2px solid var(--brass);
+  box-shadow:0 4px 0 var(--sepia), 0 6px 12px rgba(42,29,16,.4);
+  transition:transform .15s ease, box-shadow .15s ease, filter .15s ease;
+  cursor:pointer; font-weight:700;
+}
+.btn-forge:hover{ transform:translateY(-2px); filter:brightness(1.08); box-shadow:0 6px 0 var(--sepia), 0 10px 16px rgba(42,29,16,.45); }
+.btn-forge:active{ transform:translateY(2px); box-shadow:0 2px 0 var(--sepia); }
+.btn-ghost{
+  background:transparent; color:var(--sepia); border:2px solid var(--copper);
+  transition:all .2s ease; cursor:pointer; font-weight:700;
+}
+.btn-ghost:hover{ background:rgba(184,115,51,.12); }
+.gear{ animation:gear-rotate var(--gear-dur) linear infinite; transform-origin:center; }
+.gear-rev{ animation-direction:reverse; }
+@keyframes gear-rotate{ to{ transform:rotate(360deg); } }
+.glow-lamp{ box-shadow:0 0 24px 4px rgba(212,106,0,.35), 0 0 60px 10px rgba(212,106,0,.15); }
+.tick{ stroke:var(--sepia); stroke-width:2; }
+#map{ height:480px; width:100%; border-radius:.5rem; }
+.leaflet-popup-content-wrapper{ background:var(--ivory); border:2px solid var(--brass); border-radius:.5rem; font-family:'IM Fell English',serif; }
+.navlink{ position:relative; transition:color .2s; cursor:pointer; }
+.navlink::after{ content:""; position:absolute; left:0; bottom:-4px; width:0; height:2px; background:var(--brass); transition:width .25s; }
+.navlink:hover::after{ width:100%; }
+section[id]{ scroll-margin-top:5.5rem; }
+.paper-tag{
+  background:var(--ivory); border:1.5px dashed var(--copper); color:var(--sepia);
+  font-size:.78rem; padding:.15rem .6rem; border-radius:.25rem;
+}
+</style>
+</head>
+<body class="antialiased overflow-x-hidden">
+
+<header class="fixed top-0 inset-x-0 z-[100] border-b-4" style="background:linear-gradient(180deg,#3a2a14,#2a1d10); border-color:var(--brass);">
+  <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between gap-6">
+    <a href="#relogio" class="flex items-center gap-3 cursor-pointer group">
+      <svg class="w-11 h-11 gear" viewBox="0 0 100 100" style="--gear-dur:14s">
+        <g fill="#B5A642" stroke="#704214" stroke-width="1.5">
+          <circle cx="50" cy="50" r="14"/>
+          <g><path d="M50 8 L54 20 L46 20 Z"/><path d="M50 92 L54 80 L46 80 Z"/><path d="M8 50 L20 54 L20 46 Z"/><path d="M92 50 L80 54 L80 46 Z"/>
+          <path d="M21 21 L32 30 L26 36 Z"/><path d="M79 21 L74 36 L68 30 Z"/><path d="M21 79 L26 68 L32 74 Z"/><path d="M79 79 L68 74 L74 68 Z"/></g>
+          <circle cx="50" cy="50" r="26" fill="none" stroke-width="4" stroke-dasharray="6 5"/>
+        </g>
+      </svg>
+      <div>
+        <span class="block text-xl font-bold heading-press" style="color:var(--brass)">O Relógio da Cidade</span>
+        <span class="block text-[11px] mono" style="color:var(--copper)">telemetria · curitiba · urbs</span>
+      </div>
+    </a>
+    <nav class="hidden md:flex items-center gap-7 text-base" style="color:var(--parchment)">
+      <a href="#mecanismo" class="navlink">O Mecanismo</a>
+      <a href="#evidencia" class="navlink">Evidência</a>
+      <a href="#mapa" class="navlink">Mapa</a>
+      <a href="#descobertas" class="navlink">Descobertas</a>
+    </nav>
+    <a href="https://github.com/lilian-retori/telemetria" target="_blank" rel="noopener" class="btn-forge px-5 py-2.5 rounded-lg text-sm hidden sm:inline-flex items-center gap-2">
+      <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" clip-rule="evenodd"/></svg>
+      Ver a Máquina
+    </a>
+  </div>
+</header>
+
+<main class="pt-20">
+
+<section id="relogio" class="relative py-16 sm:py-24 border-b-4 overflow-hidden" style="border-color:var(--brass); min-height:100dvh; display:flex; align-items:center;">
+  <svg class="absolute -right-24 -top-24 w-[480px] h-[480px] opacity-20 gear" viewBox="0 0 100 100" style="--gear-dur:40s" aria-hidden="true">
+    <g fill="none" stroke="#704214" stroke-width="2"><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="44" stroke-dasharray="4 6"/><path d="M50 6v12M50 82v12M6 50h12M82 50h12M20 20l8 8M72 72l8 8M20 80l8-8M72 28l8-8"/></g>
+  </svg>
+  <svg class="absolute -left-20 bottom-0 w-72 h-72 opacity-15 gear gear-rev" viewBox="0 0 100 100" style="--gear-dur:30s" aria-hidden="true">
+    <g fill="none" stroke="#5C0000" stroke-width="2"><circle cx="50" cy="50" r="22"/><circle cx="50" cy="50" r="34" stroke-dasharray="3 5"/></g>
+  </svg>
+
+  <div class="max-w-7xl mx-auto px-6 grid lg:grid-cols-12 gap-12 items-center relative">
+    <div class="lg:col-span-7">
+      <span class="paper-tag mono">máquina analítica · três épocas comparadas</span>
+      <h1 class="mt-5 text-5xl sm:text-6xl lg:text-7xl font-bold heading-press leading-[1.05]">
+        Onde o tempo<br/>dos ônibus<br/><span style="color:var(--copper)">se perde.</span>
+      </h1>
+      <p class="mt-6 text-lg sm:text-xl leading-relaxed max-w-2xl" style="color:var(--sepia)">
+        Uma engenharia de dados que lê o pulso do GPS da frota de Curitiba e o compara à tabela
+        oficial da URBS — revelando os pontos exatos onde a cidade atrasa, em
+        <strong>março de 2017</strong>, <strong>agosto de 2023</strong> e <strong>setembro de 2026</strong>.
+      </p>
+      <div class="mt-9 flex flex-wrap gap-4">
+        <a href="#mapa" class="btn-forge px-7 py-3.5 rounded-lg text-lg inline-flex items-center gap-2">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+          Abrir o Mapa
+        </a>
+        <a href="#evidencia" class="btn-ghost px-7 py-3.5 rounded-lg text-lg">Ver a Evidência</a>
+      </div>
+      <div class="mt-10 flex flex-wrap gap-x-8 gap-y-3 mono text-sm" style="color:var(--sepia)">
+        <div><span id="kpi-linhas" class="text-2xl font-semibold" style="color:var(--mahogany)">—</span> linhas</div>
+        <div><span id="kpi-viagens" class="text-2xl font-semibold" style="color:var(--mahogany)">—</span> viagens</div>
+        <div><span id="kpi-periodos" class="text-2xl font-semibold" style="color:var(--mahogany)">3</span> períodos</div>
+      </div>
+    </div>
+
+    <div class="lg:col-span-5 flex justify-center">
+      <div class="plaque rivet rivet-b p-8 glow-lamp">
+        <svg viewBox="0 0 200 200" class="w-72 h-72 sm:w-80 sm:h-80">
+          <circle cx="100" cy="100" r="92" fill="#efdcb0" stroke="#B5A642" stroke-width="5"/>
+          <circle cx="100" cy="100" r="80" fill="none" stroke="#704214" stroke-width="1.5"/>
+          <g id="ticks"></g>
+          <g class="gear" style="--gear-dur:60s">
+            <line x1="100" y1="100" x2="100" y2="38" stroke="#5C0000" stroke-width="4" stroke-linecap="round"/>
+          </g>
+          <g class="gear gear-rev" style="--gear-dur:8s">
+            <line x1="100" y1="100" x2="148" y2="100" stroke="#B87333" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <circle cx="100" cy="100" r="7" fill="#B5A642" stroke="#704214" stroke-width="2"/>
+          <text x="100" y="150" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#704214">precisão do p90</text>
+        </svg>
+        <p class="text-center mt-2 mono text-xs" style="color:var(--sepia)">fig. 1 — o mecanismo regulador</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="mecanismo" class="py-20 sm:py-28">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="max-w-3xl">
+      <span class="paper-tag mono">capítulo I</span>
+      <h2 class="mt-4 text-4xl sm:text-5xl font-bold heading-press">O Mecanismo</h2>
+      <div class="brass-rule mt-5 w-40"></div>
+      <p class="mt-5 text-lg" style="color:var(--sepia)">Três engrenagens acopladas transformam sinal bruto de GPS em evidência auditável.</p>
+    </div>
+
+    <div class="mt-14 grid md:grid-cols-3 gap-8">
+      <div class="plaque rivet p-7 hover:-translate-y-1 transition-transform duration-200 md:mt-0">
+        <svg class="w-12 h-12 gear mb-5" style="--gear-dur:16s; color:var(--copper)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+        <h3 class="text-2xl font-bold heading-press">1 · Coleta & Limpeza</h3>
+        <p class="mt-3 leading-relaxed" style="color:var(--sepia)">Milhões de sinais diários filtrados com descarte documentado — primeira posição, lacuna temporal, velocidade implausível. Só o sinal honesto entra na máquina.</p>
+        <p class="mt-4 mono text-xs paper-tag inline-block">99,5% aproveitado</p>
+      </div>
+      <div class="plaque rivet p-7 hover:-translate-y-1 transition-transform duration-200 md:mt-10">
+        <svg class="w-12 h-12 gear gear-rev mb-5" style="--gear-dur:12s; color:var(--brass)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 7h13M8 7a3 3 0 11-6 0 3 3 0 016 0zM16 17H3m13 0a3 3 0 106 0 3 3 0 00-6 0z"/></svg>
+        <h3 class="text-2xl font-bold heading-press">2 · Pareamento Ótimo</h3>
+        <p class="mt-3 leading-relaxed" style="color:var(--sepia)">Cada horário da tabela é casado com o episódio de presença real do ônibus, um a um, minimizando o atraso total do dia — sem contagem dupla, sem cascata.</p>
+        <p class="mt-4 mono text-xs paper-tag inline-block">método v4.2</p>
+      </div>
+      <div class="plaque rivet p-7 hover:-translate-y-1 transition-transform duration-200 md:mt-20">
+        <svg class="w-12 h-12 gear mb-5" style="--gear-dur:20s; color:var(--teal)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
+        <h3 class="text-2xl font-bold heading-press">3 · Previsão</h3>
+        <p class="mt-3 leading-relaxed" style="color:var(--sepia)">Um modelo de gradiente estima o p90 do atraso antes da partida — bom nos gargalos persistentes, transparente sobre os emergentes.</p>
+        <p class="mt-4 mono text-xs paper-tag inline-block">cobertura ~85%</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="evidencia" class="py-20 sm:py-28 border-y-4" style="background:linear-gradient(180deg,rgba(184,115,51,.08),transparent); border-color:var(--brass);">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="text-center max-w-3xl mx-auto">
+      <span class="paper-tag mono">capítulo II</span>
+      <h2 class="mt-4 text-4xl sm:text-5xl font-bold heading-press">A Evidência em Números</h2>
+      <div class="brass-rule mt-5 w-40 mx-auto"></div>
+      <p class="mt-5 text-lg" style="color:var(--sepia)">Três retratos da mesma cidade, nove anos de diferença entre o primeiro e o último.</p>
+    </div>
+    <div id="kpi-cards" class="mt-14 grid md:grid-cols-3 gap-8 items-start">
+      <p class="col-span-3 text-center mono" style="color:var(--sepia)">carregando os registros…</p>
+    </div>
+    <p class="mt-8 text-center text-sm italic" style="color:var(--sepia)">p90 = 9 em cada 10 passagens tiveram atraso até este valor. Medido contra a tabela oficial, método v4.2.</p>
+  </div>
+</section>
+
+<section id="mapa" class="py-20 sm:py-28">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      <div>
+        <span class="paper-tag mono">capítulo III</span>
+        <h2 class="mt-4 text-4xl sm:text-5xl font-bold heading-press">O Mapa dos Gargalos</h2>
+        <div class="brass-rule mt-5 w-40"></div>
+      </div>
+      <div class="flex flex-wrap gap-2" role="group" aria-label="Filtros">
+        <button class="btn-forge px-4 py-2 rounded-md text-sm filter-btn" data-filter="all">Todos</button>
+        <button class="btn-ghost px-4 py-2 rounded-md text-sm filter-btn" data-filter="forte">Gargalo Forte</button>
+        <button class="btn-ghost px-4 py-2 rounded-md text-sm filter-btn" data-filter="moderado">Moderado</button>
+        <button class="btn-ghost px-4 py-2 rounded-md text-sm filter-btn" data-filter="revisar">A Revisar</button>
+      </div>
+    </div>
+
+    <div class="mt-10 grid lg:grid-cols-12 gap-8 items-start">
+      <div class="lg:col-span-8 plaque rivet rivet-b p-3">
+        <div id="map"></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 px-3 py-3 text-sm" style="color:var(--sepia)">
+          <div class="flex flex-wrap gap-5 mono text-xs">
+            <span class="inline-flex items-center gap-2"><i class="w-3 h-3 rounded-full inline-block" style="background:#5C0000"></i>gargalo forte</span>
+            <span class="inline-flex items-center gap-2"><i class="w-3 h-3 rounded-full inline-block" style="background:#D46A00"></i>moderado</span>
+            <span class="inline-flex items-center gap-2"><i class="w-3 h-3 rounded-full inline-block" style="background:#008080"></i>revisar</span>
+          </div>
+          <button id="resetMap" class="btn-ghost px-3 py-1.5 rounded-md text-xs">Centralizar</button>
+        </div>
+      </div>
+      <div class="lg:col-span-4 flex flex-col gap-5">
+        <div class="plaque rivet p-6">
+          <span id="d-badge" class="paper-tag mono">selecione um ponto</span>
+          <h3 id="d-title" class="mt-3 text-2xl font-bold heading-press">O painel do maquinista</h3>
+          <p id="d-desc" class="mt-2 leading-relaxed" style="color:var(--sepia)">Toque num marcador do mapa para inspecionar o ponto, o atraso medido e a leitura do modelo.</p>
+          <div id="d-stats" class="mt-4 grid grid-cols-3 gap-2 mono text-center text-sm hidden">
+            <div class="p-2 rounded" style="background:rgba(184,115,51,.12)"><div id="d-p90" class="text-xl font-semibold" style="color:var(--mahogany)">—</div><div class="text-[10px]" style="color:var(--sepia)">p90 min</div></div>
+            <div class="p-2 rounded" style="background:rgba(184,115,51,.12)"><div id="d-prev" class="text-xl font-semibold" style="color:var(--mahogany)">—</div><div class="text-[10px]" style="color:var(--sepia)">previsto</div></div>
+            <div class="p-2 rounded" style="background:rgba(184,115,51,.12)"><div id="d-n" class="text-xl font-semibold" style="color:var(--mahogany)">—</div><div class="text-[10px]" style="color:var(--sepia)">passagens</div></div>
+          </div>
+        </div>
+        <div class="plaque p-5">
+          <div class="flex items-center justify-between mb-3">
+            <span class="mono text-xs uppercase tracking-wider" style="color:var(--sepia)">Registro de pontos</span>
+            <span id="pt-count" class="mono text-xs" style="color:var(--copper)"></span>
+          </div>
+          <div id="pt-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="descobertas" class="py-20 sm:py-28 border-t-4" style="border-color:var(--brass); background:linear-gradient(180deg,transparent,rgba(92,0,0,.05));">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="max-w-3xl">
+      <span class="paper-tag mono">capítulo IV</span>
+      <h2 class="mt-4 text-4xl sm:text-5xl font-bold heading-press">Descobertas de Campo</h2>
+      <div class="brass-rule mt-5 w-40"></div>
+    </div>
+
+    <div class="mt-14 grid lg:grid-cols-2 gap-8">
+      <div class="plaque rivet p-7">
+        <h3 class="text-xl font-bold heading-press">Os atrasos por época</h3>
+        <p class="text-sm mono" style="color:var(--copper)">p90 em dias úteis, por período (min)</p>
+        <div class="mt-5 h-64 relative"><canvas id="chPeriodos"></canvas></div>
+        <p class="mt-4 pt-3 text-sm border-t" style="color:var(--sepia); border-color:rgba(184,115,51,.3)">2026 voltou a subir após a melhora de 2023 — ainda longe dos níveis medidos em 2017.</p>
+      </div>
+      <div class="plaque rivet p-7">
+        <h3 class="text-xl font-bold heading-press">Os piores pontos do pico</h3>
+        <p class="text-sm mono" style="color:var(--copper)">p90 entre 17h–19h, dias úteis de 2026 (min)</p>
+        <div class="mt-5 h-64 relative"><canvas id="chGargalos"></canvas></div>
+        <p class="mt-4 pt-3 text-sm border-t" style="color:var(--sepia); border-color:rgba(184,115,51,.3)">Os três primeiros são linhas de baixa frequência — o atraso mede o descasamento com a tabela, não só o trânsito.</p>
+      </div>
+    </div>
+
+    <div class="mt-14 grid md:grid-cols-3 gap-8">
+      <figure class="plaque rivet p-7 md:mt-0">
+        <svg class="w-9 h-9 mb-4" style="color:var(--copper)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+        <blockquote class="text-lg leading-relaxed heading-press">"A linha 865 roda meia hora fora da tabela no pico — e o histórico não a conhecia."</blockquote>
+        <figcaption class="mt-4 mono text-xs" style="color:var(--sepia)">— gargalo emergente, R. Paulo Gorski</figcaption>
+      </figure>
+      <figure class="plaque rivet p-7 md:mt-10">
+        <svg class="w-9 h-9 mb-4" style="color:var(--brass)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <blockquote class="text-lg leading-relaxed heading-press">"O pareamento ótimo separa o atraso real do tempo de pátio — a honestidade do método importa."</blockquote>
+        <figcaption class="mt-4 mono text-xs" style="color:var(--sepia)">— nota metodológica, v4.2</figcaption>
+      </figure>
+      <figure class="plaque rivet p-7 md:mt-20">
+        <svg class="w-9 h-9 mb-4" style="color:var(--teal)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <blockquote class="text-lg leading-relaxed heading-press">"O modelo prevê bem os gargalos persistentes e admite a cegueira diante dos novos."</blockquote>
+        <figcaption class="mt-4 mono text-xs" style="color:var(--sepia)">— limitação declarada, cobertura 85%</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="py-20 sm:py-24 border-t-4" style="border-color:var(--brass); background:linear-gradient(180deg,#3a2a14,#2a1d10);">
+  <div class="max-w-4xl mx-auto px-6 text-center">
+    <svg class="w-16 h-16 mx-auto mb-6 gear" style="--gear-dur:18s" viewBox="0 0 100 100"><g fill="#B5A642" stroke="#704214" stroke-width="1.5"><circle cx="50" cy="50" r="12"/><circle cx="50" cy="50" r="24" fill="none" stroke-width="4" stroke-dasharray="5 4"/><path d="M50 20v-8M50 88v-8M20 50h-8M88 50h-8M28 28l-6-6M78 78l-6-6M28 72l-6 6M78 22l-6 6"/></g></svg>
+    <h2 class="text-4xl sm:text-5xl font-bold heading-press" style="color:var(--brass)">Abra a caixa de engrenagens</h2>
+    <p class="mt-5 text-lg max-w-2xl mx-auto" style="color:var(--parchment)">Código aberto, metodologia auditável e dados prontos para qualquer cidade brasileira replicar a máquina.</p>
+    <div class="mt-8 flex flex-wrap justify-center gap-4">
+      <a href="https://github.com/lilian-retori/telemetria" target="_blank" rel="noopener" class="btn-forge px-8 py-3.5 rounded-lg text-lg">Repositório no GitHub</a>
+      <a href="#relogio" class="btn-ghost px-8 py-3.5 rounded-lg text-lg" style="color:var(--parchment); border-color:var(--copper)">Voltar ao topo</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="border-t-4 py-12" style="background:#241708; border-color:var(--brass);">
+  <div class="max-w-7xl mx-auto px-6 grid md:grid-cols-4 gap-10" style="color:var(--parchment)">
+    <div class="md:col-span-2">
+      <div class="flex items-center gap-3">
+        <svg class="w-8 h-8 gear" style="--gear-dur:14s" viewBox="0 0 100 100"><g fill="#B5A642"><circle cx="50" cy="50" r="12"/><circle cx="50" cy="50" r="24" fill="none" stroke="#B5A642" stroke-width="5" stroke-dasharray="5 4"/></g></svg>
+        <span class="text-xl font-bold" style="color:var(--brass)">O Relógio da Cidade</span>
+      </div>
+      <p class="mt-4 text-sm leading-relaxed max-w-sm" style="color:var(--copper)">Telemetria de ônibus · Onde e quando o transporte coletivo trava em Curitiba. Projeto de dados de Lilian Retori.</p>
+      <div class="mt-5 flex gap-3">
+        <a href="https://www.linkedin.com/in/lilian-retori/" target="_blank" rel="noopener" aria-label="LinkedIn" class="w-9 h-9 rounded-md flex items-center justify-center border transition-all hover:scale-110 cursor-pointer" style="border-color:var(--copper); color:var(--brass)"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M19 3a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h14m-.5 15.5v-5.3a3.26 3.26 0 00-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 011.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 001.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 00-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg></a>
+        <a href="https://github.com/lilian-retori/telemetria" target="_blank" rel="noopener" aria-label="GitHub" class="w-9 h-9 rounded-md flex items-center justify-center border transition-all hover:scale-110 cursor-pointer" style="border-color:var(--copper); color:var(--brass)"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg></a>
+      </div>
+    </div>
+    <div>
+      <h4 class="mono text-xs uppercase tracking-widest mb-4" style="color:var(--copper)">Navegação</h4>
+      <ul class="space-y-2.5 text-sm">
+        <li><a href="#mecanismo" class="hover:underline cursor-pointer" style="color:var(--parchment)">O Mecanismo</a></li>
+        <li><a href="#evidencia" class="hover:underline cursor-pointer" style="color:var(--parchment)">Evidência</a></li>
+        <li><a href="#mapa" class="hover:underline cursor-pointer" style="color:var(--parchment)">Mapa</a></li>
+        <li><a href="#descobertas" class="hover:underline cursor-pointer" style="color:var(--parchment)">Descobertas</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4 class="mono text-xs uppercase tracking-widest mb-4" style="color:var(--copper)">Projeto</h4>
+      <ul class="space-y-2.5 text-sm">
+        <li><a href="https://github.com/lilian-retori/telemetria" target="_blank" rel="noopener" class="hover:underline cursor-pointer" style="color:var(--parchment)">Código-fonte</a></li>
+        <li><a href="https://github.com/lilian-retori/telemetria" target="_blank" rel="noopener" class="hover:underline cursor-pointer" style="color:var(--parchment)">Metodologia</a></li>
+        <li><a href="https://github.com/lilian-retori/telemetria" target="_blank" rel="noopener" class="hover:underline cursor-pointer" style="color:var(--parchment)">Contato</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="max-w-7xl mx-auto px-6 mt-10 pt-6 border-t flex flex-col sm:flex-row justify-between items-center gap-3 text-xs mono" style="border-color:rgba(184,115,51,.25); color:var(--copper)">
+    <span>© 2026 Lilian Retori · Licença MIT · Curitiba, PR</span>
+    <span>construído com latão, vapor e dados abertos</span>
+  </div>
+</footer>
+
+<script>
+const PAL = { mahogany:'#5C0000', copper:'#B87333', brass:'#B5A642', sepia:'#704214', orange:'#D46A00', teal:'#008080', parchment:'#F5DEB3' };
+
+function catOf(g){
+  const a = (g.avaliacao||'').toLowerCase();
+  if (a.includes('revisar') || a.includes('deslocada')) return 'revisar';
+  if (a.includes('forte')) return 'forte';
+  if (a.includes('moderado')) return 'moderado';
+  return 'moderado';
+}
+function catColor(c){ return c==='forte' ? PAL.mahogany : c==='revisar' ? PAL.teal : PAL.orange; }
+function catLabel(c){ return c==='forte' ? 'Gargalo Forte' : c==='revisar' ? 'A Revisar' : 'Gargalo Moderado'; }
+
+async function loadJSON(url){
+  try{ const r = await fetch(url); if(!r.ok) throw 0; return await r.json(); }
+  catch(e){ return null; }
+}
+
+async function renderKPIs(){
+  const k = await loadJSON('data/kpis.json');
+  const box = document.getElementById('kpi-cards');
+  if(!k){ box.innerHTML = '<p class="col-span-3 text-center mono" style="color:var(--sepia)">artefatos não encontrados em data/ — verifique a pasta</p>'; return; }
+
+  const ordem = ['2017','2023','2026'];
+  const core  = ordem.map(a=>k[a]?.dias_uteis?.p90_min ?? 0);
+  document.getElementById('kpi-linhas').textContent = k['2026']?.linhas ?? '—';
+  document.getElementById('kpi-viagens').textContent = ((k['2026']?.obs_total||0)/1000).toFixed(0)+' mil';
+
+  box.innerHTML = ordem.map((ano,i)=>{
+    const d = k[ano]; if(!d) return '';
+    const mid = i===1;
+    const p90 = d.dias_uteis.p90_min;
+    return `
+    <div class="plaque rivet rivet-b p-7 text-center ${mid?'glow-lamp md:-translate-y-3 ring-2':''}" ${mid?'style="ring-color:var(--brass)"':''}>
+      ${mid?'<span class="paper-tag mono absolute -top-3 left-1/2 -translate-x-1/2" style="background:var(--brass); color:var(--mahogany); border-color:var(--mahogany)">melhor ano</span>':''}
+      <p class="mono text-xs uppercase tracking-widest" style="color:var(--copper)">${d.periodo}</p>
+      <p class="mt-3 text-6xl font-bold heading-press" style="color:var(--mahogany)">${p90}<span class="text-2xl align-top" style="color:var(--sepia)"> min</span></p>
+      <p class="mono text-[11px] mt-1" style="color:var(--sepia)">p90 · dias úteis</p>
+      <div class="brass-rule my-5"></div>
+      <ul class="text-sm space-y-2 mono" style="color:var(--sepia)">
+        <li class="flex justify-between"><span>mediana</span><strong style="color:var(--mahogany)">${d.dias_uteis.mediana_min} min</strong></li>
+        <li class="flex justify-between"><span>p95</span><strong style="color:var(--mahogany)">${d.dias_uteis.p95_min} min</strong></li>
+        <li class="flex justify-between"><span>sábado p90</span><strong style="color:var(--mahogany)">${d.sabado?.p90_min ?? '—'} min</strong></li>
+        <li class="flex justify-between"><span>domingo p90</span><strong style="color:var(--mahogany)">${d.domingo?.p90_min ?? '—'} min</strong></li>
+        <li class="flex justify-between"><span>passagens</span><strong style="color:var(--mahogany)">${(d.dias_uteis.obs/1000).toFixed(0)} mil</strong></li>
+      </ul>
+    </div>`;
+  }).join('');
+
+  const ctx = document.getElementById('chPeriodos');
+  if(ctx) new Chart(ctx,{ type:'bar',
+    data:{ labels:['mar/2017','ago/2023','set/2026'],
+      datasets:[{ data:core, backgroundColor:[PAL.sepia,PAL.brass,PAL.copper], borderColor:PAL.mahogany, borderWidth:2, borderRadius:6, barThickness:52 }]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false},
+      tooltip:{callbacks:{label:c=>` p90 = ${c.parsed.y} min`}} },
+      scales:{ y:{ beginAtZero:true, title:{display:true,text:'minutos',font:{family:'JetBrains Mono',size:10}}, ticks:{font:{family:'JetBrains Mono',size:11},color:PAL.sepia}, grid:{color:'rgba(112,66,20,.12)'} },
+               x:{ ticks:{font:{family:'IM Fell English',size:13,weight:'bold'},color:PAL.mahogany}, grid:{display:false} } } }});
+}
+
+let map, layer;
+const store = { g:[] };
+
+async function renderMapa(){
+  const data = await loadJSON('data/gargalos.json');
+  const listEl = document.getElementById('pt-list');
+  const cnt = document.getElementById('pt-count');
+
+  map = L.map('map',{ center:[-25.44,-49.30], zoom:12, scrollWheelZoom:false });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution:'&copy; OpenStreetMap contributors', maxZoom:19 }).addTo(map);
+  setTimeout(()=>map.invalidateSize(),250);
+  layer = L.layerGroup().addTo(map);
+
+  if(!data){ listEl.innerHTML='<p class="mono text-xs" style="color:var(--sepia)">gargalos.json não encontrado</p>'; return; }
+  store.g = data.gargalos.map(g=>({ ...g, cat:catOf(g) }));
+
+  document.getElementById('resetMap').onclick=()=>{ map.closePopup(); map.setView([-25.44,-49.30],12,{animate:true}); };
+  document.querySelectorAll('.filter-btn').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('.filter-btn').forEach(x=>{ x.classList.remove('btn-forge'); x.classList.add('btn-ghost'); });
+    b.classList.remove('btn-ghost'); b.classList.add('btn-forge');
+    draw(b.dataset.filter);
+  });
+
+  draw('all');
+
+  function draw(filter){
+    layer.clearLayers(); listEl.innerHTML='';
+    const items = filter==='all' ? store.g : store.g.filter(g=>g.cat===filter);
+    cnt.textContent = `${items.length} ponto${items.length===1?'':'s'}`;
+    items.forEach(g=>{
+      const col = catColor(g.cat);
+      const m = L.circleMarker([g.lat,g.lon],{ radius: g.cat==='forte'?13:10, fillColor:col, color:'#FFFFF0', weight:2.5, opacity:1, fillOpacity:.9 });
+      m.bindPopup(`<div style="min-width:200px"><span style="font-family:'JetBrains Mono';font-size:10px;text-transform:uppercase;color:${col}">${catLabel(g.cat)}</span><div style="font-size:15px;font-weight:bold;color:#5C0000;margin-top:2px">${g.PONTO}</div><div style="font-family:'JetBrains Mono';font-size:11px;color:#704214;margin-top:4px">linha ${g.COD} · p90 ${g.p90} min<br/>${g.n} passagens no pico</div></div>`);
+      m.on('click',()=>select(g));
+      m.addTo(layer);
+
+      const btn = document.createElement('button');
+      btn.className='w-full text-left px-3 py-2 rounded-md border border-transparent hover:bg-[rgba(184,115,51,.12)] transition-all flex items-center justify-between gap-2 cursor-pointer';
+      btn.innerHTML=`<span class="flex items-center gap-2 min-w-0"><i class="w-2.5 h-2.5 rounded-full shrink-0 inline-block" style="background:${col}"></i><span class="text-sm truncate" style="color:var(--mahogany)">${g.PONTO}</span></span><span class="mono text-xs shrink-0" style="color:var(--copper)">${g.p90}m</span>`;
+      btn.onclick=()=>{ select(g); map.setView([g.lat,g.lon],13,{animate:true}); m.openPopup(); };
+      listEl.appendChild(btn);
+    });
+    if(items.length) select(items[0]);
+  }
+
+  function select(g){
+    document.getElementById('d-badge').textContent = catLabel(g.cat);
+    document.getElementById('d-title').textContent = `${g.PONTO}`;
+    const nota = g.cat==='forte' ? 'Linha de baixa frequência: o atraso mede o descasamento com a tabela oficial, não apenas o trânsito.' :
+                 g.cat==='revisar' ? 'Referência deslocada — ponto a revisar antes de publicar como gargalo.' :
+                 'Gargalo moderado dentro do padrão esperado para o horário de pico.';
+    document.getElementById('d-desc').innerHTML = `Linha <strong>${g.COD}</strong>, pico da tarde (17–19h). ${nota}`;
+    document.getElementById('d-stats').classList.remove('hidden');
+    document.getElementById('d-p90').textContent = g.p90;
+    document.getElementById('d-prev').textContent = g.p90_2023!=null ? g.p90_2023 : '—';
+    document.getElementById('d-n').textContent = g.n;
+  }
+}
+
+async function renderChartGargalos(){
+  const data = await loadJSON('data/gargalos.json');
+  const ctx = document.getElementById('chGargalos');
+  if(!ctx || !data) return;
+  const top = data.gargalos.slice(0,5);
+  new Chart(ctx,{ type:'bar',
+    data:{ labels: top.map(g=>`L${g.COD} ${g.PONTO.length>18?g.PONTO.slice(0,18)+'…':g.PONTO}`),
+      datasets:[{ data: top.map(g=>g.p90), backgroundColor: top.map(g=>catColor(catOf(g))), borderColor:PAL.mahogany, borderWidth:1.5, borderRadius:5, barThickness:22 }]},
+    options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>` até ${c.parsed.x} min (9 em 10)`}} },
+      scales:{ x:{ beginAtZero:true, title:{display:true,text:'minutos',font:{family:'JetBrains Mono',size:10}}, ticks:{font:{family:'JetBrains Mono',size:10},color:PAL.sepia}, grid:{color:'rgba(112,66,20,.12)'} },
+               y:{ ticks:{font:{family:'IM Fell English',size:12,weight:'bold'},color:PAL.mahogany}, grid:{display:false} } } }});
+}
+
+(function(){ const t=document.getElementById('ticks'); let s=''; for(let i=0;i<12;i++){ const a=i*30*Math.PI/180, r1=74, r2=80;
+  s+=`<line class="tick" x1="${100+Math.sin(a)*r1}" y1="${100-Math.cos(a)*r1}" x2="${100+Math.sin(a)*r2}" y2="${100-Math.cos(a)*r2}"/>`; } t.innerHTML=s; })();
+
+renderKPIs(); renderMapa(); renderChartGargalos();
+</script>
+</body>
+</html>
